@@ -4,10 +4,11 @@ import re
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
+from sidebar_links import PAGE_ICON, sidebar_links
 from sqlalchemy import create_engine
 
 ############################
-st.set_page_config(layout="wide")
+st.set_page_config(page_icon=PAGE_ICON, layout="wide")
 
 st.markdown("""
     <style>
@@ -93,7 +94,7 @@ def load_data():
 df, loans_min, loans_max = load_data()
 ############################
 st.title("County Risk Explanations")
-st.sidebar.markdown("[How the model works ↗](https://danieljohnston638537.substack.com/p/i-built-what-the-rating-agencies)")
+sidebar_links()
 st.caption("A plain-language explanation of each county's mortgage default risk, written by a local language "
            "model from the same Merton model numbers used in the county map, then checked against those numbers.")
 

@@ -4,9 +4,10 @@ import altair as alt
 import numpy as np
 import pandas as pd
 import streamlit as st
+from sidebar_links import PAGE_ICON, sidebar_links
 
 ############################
-st.set_page_config(layout="wide")
+st.set_page_config(page_icon=PAGE_ICON, layout="wide")
 
 st.markdown("""
     <style>
@@ -95,7 +96,7 @@ def fmt(key, value):
 
 ############################
 st.title("Mortgage Risk Scenario Heatmap")
-st.sidebar.markdown("[How the model works ↗](https://danieljohnston638537.substack.com/p/i-built-what-the-rating-agencies)")
+sidebar_links()
 st.caption("Move the sliders to set a borrower and market, then pick any two inputs to sweep across the heatmap. "
            "Every square is the same Merton dual-trigger model used in the county map.")
 

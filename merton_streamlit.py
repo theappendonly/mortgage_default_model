@@ -7,5 +7,5 @@ import streamlit as st
 st.navigation([
     st.Page("Probability of Default Map.py", title="Probability of Default Map", default=True),
     st.Page("pages/2_County_Rationales.py", title="County Rationales"),
-    st.Page("pages/3_Scenario_Heatmap.py", title="Scenario Heatmap"),
+    st.Page("pages/4_Scenario_Heatmap.py", title="Scenario Heatmap"),
 ]).run()

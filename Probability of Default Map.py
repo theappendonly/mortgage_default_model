@@ -1,4 +1,5 @@
 import streamlit as st
+from sidebar_links import PAGE_ICON, sidebar_links
 import pandas as pd
 import pydeck as pdk
 import matplotlib.cm as cm
@@ -9,7 +10,7 @@ import altair as alt
 from sqlalchemy import create_engine
 
 ############################
-st.set_page_config(layout="wide")
+st.set_page_config(page_icon=PAGE_ICON, layout="wide")
 
 st.markdown("""
     <style>
@@ -39,7 +40,7 @@ df, df_state, df_national = load_data()
 year_list = [2018,2019,2020,2021,2022,2023,2024,2025]
 ############################
 st.title("County-Level Mortgage Default Risk")
-st.sidebar.markdown("[How the model works ↗](https://danieljohnston638537.substack.com/p/i-built-what-the-rating-agencies)")
+sidebar_links()
 ############################
 @st.dialog("Data Dictionary")
 def show_data_dictionary():

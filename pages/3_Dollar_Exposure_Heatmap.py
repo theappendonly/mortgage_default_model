@@ -1,4 +1,3 @@
-import os
 
 import numpy as np
 import pandas as pd
@@ -6,14 +5,11 @@ import pydeck as pdk
 import matplotlib as mpl
 import matplotlib.colors as mcolors
 import streamlit as st
+from sqlalchemy import create_engine, text
 from sidebar_links import PAGE_ICON, sidebar_links
 
 ############################
-# LOCAL ONLY. Reads the local DuckDB copy of the Merton v8 chain (shortfall_dollars_* exist only there),
-# not Neon, so this page will not work on Streamlit Cloud. Not in merton_streamlit.py's st.navigation list.
-DUCKDB_PATH = os.environ.get(
-    "MERTON_DUCKDB", "/mnt/34bc75ca-9453-4032-88f3-699d8994bd14/HMDA Merton Duck/localized.duckdb")
-
+# Reads Neon, like the other pages. After any re-upload there, GRANT SELECT to streamlit_reader again.
 st.set_page_config(page_icon=PAGE_ICON, layout="wide")
 st.markdown("""
     <style>
@@ -32,39 +28,43 @@ MEASURES = {
                   "How far underwater: balance minus home value, summed. Gross, before sale costs and MI"),
     "risk": ("PD-weighted dollars", "Loan balance × model PD index. Not tied to a price-drop scenario"),
 }
-BY_DROP = "gold.hmda_merton_county_dollar_risk_by_drop_vw"  # built by 04_dollar_risk_by_drop.sql
 SQL = """
 SELECT d.*, g.state_name, g.latitude, g.longitude
-FROM gold.hmda_merton_county_dollar_risk_vw d
-LEFT JOIN bronze.geo_county_reference_vw g ON g.geoid_clean = d.county_fips
+FROM public.hmda_merton_county_dollar_risk_vw d
+LEFT JOIN (SELECT county_fips, MAX(state_name) AS state_name, MAX(latitude) AS latitude, MAX(longitude) AS longitude
+           FROM public.hmda_merton_primary_residence_pd_summary_by_county_vw
+           GROUP BY county_fips) g ON g.county_fips = d.county_fips
 """
+# one year and price drop at a time: the whole table is 774k rows, too heavy for Streamlit Cloud
+SCENARIO_SQL = text("""
+SELECT county_fips, dollars_underwater, shortfall_dollars
+FROM public.hmda_merton_county_dollar_risk_by_drop_mv
+WHERE activity_year = :year AND drop_pct = :drop_pct
+""")
 
 
-@st.cache_data(show_spinner="Reading local DuckDB…")
-def load(path):
-    import duckdb
-    con = duckdb.connect(path, read_only=True)  # closed right away so it doesn't hold the file
-    try:
-        return (con.sql(SQL).df(),
-                con.sql(f"SELECT activity_year, county_fips, drop_pct, dollars_underwater, shortfall_dollars "
-                        f"FROM {BY_DROP}").df())
-    finally:
-        con.close()
+@st.cache_resource
+def get_engine():
+    # Pin the psycopg2 driver; SQLAlchemy 2.1+ defaults postgresql:// to psycopg (v3)
+    return create_engine(st.secrets["neon"].replace("postgresql://", "postgresql+psycopg2://", 1), pool_pre_ping=True)
+
+
+@st.cache_data(show_spinner="Loading counties…")
+def load_counties():
+    return pd.read_sql(SQL, get_engine())
+
+
+@st.cache_data(show_spinner="Loading scenario…")
+def load_scenario(year, drop_pct):
+    return pd.read_sql(SCENARIO_SQL, get_engine(), params={"year": year, "drop_pct": drop_pct})
 
 
 st.title("County Dollar Exposure")
 sidebar_links()
 st.caption("Mortgage dollars at risk by county if home prices fell. Dot size is loan dollars, "
-           "color is exposure. Local DuckDB copy of the Merton v8 model.")
+           "color is exposure.")
 
-if not os.path.exists(DUCKDB_PATH):
-    st.error(f"Local DuckDB not found at {DUCKDB_PATH}. This page only runs on the desktop.")
-    st.stop()
-try:
-    df, by_drop = load(DUCKDB_PATH)
-except Exception as e:  # most often DBeaver holding the file
-    st.error(f"Couldn't open the DuckDB file (is DBeaver holding it?): {e}")
-    st.stop()
+df = load_counties()
 
 ############################ filters
 st.subheader("Filters")
@@ -87,7 +87,7 @@ col = {"underwater": "dollars_underwater", "shortfall": "shortfall_dollars", "ri
 
 ############################ data
 d = df[df["activity_year"] == year].drop(columns=["dollars_underwater", "shortfall_dollars"], errors="ignore")
-scen = by_drop[(by_drop["activity_year"] == year) & (by_drop["drop_pct"] == drop)]
+scen = load_scenario(int(year), int(drop))
 d = d.merge(scen[["county_fips", "dollars_underwater", "shortfall_dollars"]], on="county_fips", how="left")
 if state != "All":
     d = d[d["state_name"] == state]
